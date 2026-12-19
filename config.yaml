@@ -29,11 +29,6 @@ sources:
     url: https://benn.substack.com/feed
     tags: [data, strategy]
  
-  - name: Lenny's Newsletter
-    type: rss
-    url: https://www.lennysnewsletter.com/feed
-    tags: [product, gtm]
- 
   # ── Substacks ────────────────────────────────
   # Pattern: https://<name>.substack.com/feed
   - name: Kyle Poyar
