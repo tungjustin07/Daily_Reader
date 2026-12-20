@@ -55,7 +55,16 @@ sources:
     type: rss
     url: https://hils.substack.com/feed
     tags: [ai, gtm]
- 
+
+  # ── Newsletters with no RSS feed (sitemap) ───
+  # Reads the site's sitemap.xml and pulls each post under path_prefix.
+  # Social Capital Research is the newsletter from research@mail.socialcapital.com.
+  - name: Social Capital Research
+    type: sitemap
+    url: https://research.socialcapital.com/sitemap.xml
+    path_prefix: /p/
+    tags: [ai, macro, investing]
+
   # ── Podcasts ─────────────────────────────────
   # Requires ffmpeg (installed automatically in the workflow)
   - name: Practical AI
@@ -114,3 +123,5 @@ sources:
   #   WordPress → https://<site>/feed/
   #   Reddit    → https://www.reddit.com/r/<subreddit>/top/.rss?t=day
   #   Other     → try /feed, /rss, /rss.xml, /atom.xml
+  #   No feed?  → type: sitemap with url https://<site>/sitemap.xml
+  #               (beehiiv posts live under /p/)

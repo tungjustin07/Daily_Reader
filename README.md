@@ -7,6 +7,7 @@ A personal AI digest that runs every Monday morning and emails a summary of RSS 
 Runs every Monday at 7am PT via GitHub Actions:
 
 1. **RSS / blogs** — fetches new articles from configured sources, pulls full text via Jina, summarizes each with Claude
+   - Newsletters with no RSS feed (e.g. Social Capital Research) are read from the site's `sitemap.xml` instead (`type: sitemap`)
 2. **Podcasts** — downloads new episodes, transcribes with Whisper, summarizes
 3. **Twitter people** — searches recent tweets from a curated list of ~90 thinkers, founders, and SV influencers; groups by theme (AI, Economics, Ideas, etc.)
 4. **Trending hashtags** — finds the top 10 most engaged tweets from the past 7 days across `#RevOps #GTM #SaaS #B2BGrowth #AIforBusiness` and related tags
@@ -48,6 +49,15 @@ sources:
 ```
 
 To add a new source, copy any block, update `name`/`url`, commit and push.
+
+If a newsletter has no RSS feed (beehiiv sites can turn it off), point a `sitemap` source at the site's sitemap; posts under `path_prefix` from the lookback window are pulled through Jina:
+
+```yaml
+  - name: Social Capital Research
+    type: sitemap
+    url: https://research.socialcapital.com/sitemap.xml
+    path_prefix: /p/
+```
 
 **Finding RSS feeds:**
 - Substack → `https://<name>.substack.com/feed`

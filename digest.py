@@ -16,6 +16,7 @@ import re
 import sqlite3
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -185,6 +186,77 @@ def fetch_reddit_items(source: dict, cutoff: datetime, conn, max_items: int) -> 
             "source": source["name"],
             "title":  title,
             "url":    permalink,
+            "body":   body,
+            "type":   "article",
+        })
+        if len(items) >= max_items:
+            break
+    return items
+
+_SITEMAP_NS = {
+    "sm":   "http://www.sitemaps.org/schemas/sitemap/0.9",
+    "news": "http://www.google.com/schemas/sitemap-news/0.9",
+}
+
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+def fetch_sitemap_items(source: dict, cutoff: datetime, conn, max_items: int) -> list[dict]:
+    """For newsletters with no RSS feed (e.g. beehiiv sites that turned it off).
+
+    Reads the site's sitemap.xml, keeps URLs under `path_prefix`, and pulls
+    each post's full text through Jina. A post's <lastmod> is never earlier
+    than its publish date, so it's used to skip old posts without fetching
+    them; the publish date Jina reports then drops old posts that were
+    merely edited this week. Sitemaps list posts newest first, so the scan
+    stops after a couple of posts in a row that are older than the cutoff.
+    """
+    log.info(f"Fetching sitemap: {source['name']}")
+    try:
+        resp = _http.get(source["url"], headers={"User-Agent": "Mozilla/5.0"})
+        resp.raise_for_status()
+        root = ET.fromstring(resp.content)
+    except Exception as e:
+        log.warning(f"Sitemap fetch failed for {source['name']}: {e}")
+        return []
+
+    prefix = source.get("path_prefix", "/p/")
+    candidates = []
+    for url_el in root.findall("sm:url", _SITEMAP_NS):
+        loc = (url_el.findtext("sm:loc", "", _SITEMAP_NS) or "").strip()
+        if prefix not in loc or is_seen(conn, loc):
+            continue
+        lastmod = _parse_iso(url_el.findtext("sm:lastmod", None, _SITEMAP_NS))
+        if lastmod and lastmod < cutoff - timedelta(days=1):  # lastmod is date-only
+            continue
+        news_date = _parse_iso(url_el.findtext("news:news/news:publication_date", None, _SITEMAP_NS))
+        candidates.append((loc, news_date))
+
+    items = []
+    old_in_a_row = 0
+    for loc, news_date in candidates[:max_items * 4]:
+        body = fetch_full_text(loc)
+        if not body:
+            continue
+        pub_match = re.search(r"^Published Time:\s*(\S+)", body, re.MULTILINE)
+        published = _parse_iso(pub_match.group(1)) if pub_match else news_date
+        if published and published < cutoff:
+            old_in_a_row += 1
+            if old_in_a_row >= 2:
+                break
+            continue
+        old_in_a_row = 0
+        title_match = re.search(r"^Title:\s*(.+)$", body, re.MULTILINE)
+        items.append({
+            "source": source["name"],
+            "title":  title_match.group(1).strip() if title_match else loc.rstrip("/").rsplit("/", 1)[-1],
+            "url":    loc,
             "body":   body,
             "type":   "article",
         })
@@ -672,6 +744,8 @@ def run(dry_run=False):
                 raw_items += fetch_podcast_items(source, cutoff, conn, s["max_items_per_source"], s["whisper_model"])
             elif source["type"] == "reddit":
                 raw_items += fetch_reddit_items(source, cutoff, conn, s["max_items_per_source"])
+            elif source["type"] == "sitemap":
+                raw_items += fetch_sitemap_items(source, cutoff, conn, s["max_items_per_source"])
             else:
                 raw_items += fetch_rss_items(source, cutoff, conn, s["max_items_per_source"])
         except Exception as e:
